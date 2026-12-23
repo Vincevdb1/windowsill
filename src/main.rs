@@ -15,6 +15,7 @@ use clap::{Parser, Subcommand};
 use commands::ConfigArg;
 use commands::apply::ApplyArgs;
 use commands::provider::ProviderCommand;
+use commands::update::UpdateArgs;
 
 #[derive(Parser)]
 #[command(name = "sill", version)]
@@ -27,8 +28,10 @@ struct Cli {
 enum Command {
     /// Show what `apply` would do. Changes nothing.
     Check(ConfigArg),
-    /// Install the missing packages, and remove the managed packages that left the config.
+    /// Install, change, and remove packages so this machine matches the config.
     Apply(ApplyArgs),
+    /// Update the packages in the config that have no pinned version.
+    Update(UpdateArgs),
     /// Manage the package tools that sill uses.
     Provider {
         #[command(subcommand)]
@@ -40,6 +43,7 @@ fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Check(config) => commands::check::run(config),
         Command::Apply(args) => commands::apply::run(args),
+        Command::Update(args) => commands::update::run(args),
         Command::Provider { command } => commands::provider::run(command),
     }
 }

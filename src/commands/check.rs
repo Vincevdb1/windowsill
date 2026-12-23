@@ -16,28 +16,35 @@ pub fn run(config: ConfigArg) -> Result<()> {
 
 pub fn make_plan(config: &Path, state: &Path, provider: &dyn Provider) -> Result<Vec<Action>> {
     let config = config::load(config)?;
-    let state = state::load(state)?;
+    let managed = state::load(state)?.winget.into_keys().collect();
     let installed = provider.installed()?;
-    Ok(check::compute(&config.winget, &installed, &state.winget))
+    Ok(check::compute(&config.winget, &installed, &managed))
 }
 
 pub fn print_plan(actions: &[Action]) {
-    let (mut install, mut remove, mut unchanged) = (0, 0, 0);
+    let (mut install, mut change, mut remove) = (0, 0, 0);
     for action in actions {
         match action {
-            Action::Install(id) => {
+            Action::Install { id, version } => {
                 install += 1;
-                println!("+ {id}");
+                match version {
+                    Some(version) => println!("+ {id}@{version}"),
+                    None => println!("+ {id}"),
+                }
+            }
+            Action::Change { id, from, to } => {
+                change += 1;
+                println!("~ {id} {from} → {to}");
             }
             Action::Remove(id) => {
                 remove += 1;
                 println!("- {id}");
             }
-            Action::Unchanged(id) => {
-                unchanged += 1;
-                println!("= {id}");
-            }
+            Action::Unchanged(id) => println!("= {id}"),
         }
     }
-    println!("\n{install} to install, {remove} to remove, {unchanged} unchanged.");
+    let unchanged = actions.len() - install - change - remove;
+    println!(
+        "\n{install} to install, {change} to change, {remove} to remove, {unchanged} unchanged."
+    );
 }

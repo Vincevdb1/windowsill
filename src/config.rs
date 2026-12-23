@@ -1,5 +1,6 @@
 //! Parse and validate `windowsill.toml`. No Windows calls.
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
@@ -13,7 +14,43 @@ pub const SUPPORTED_VERSION: u32 = 1;
 pub struct Config {
     pub version: u32,
     #[serde(default)]
-    pub winget: Vec<String>,
+    pub winget: Vec<Package>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(from = "PackageEntry")]
+pub struct Package {
+    pub id: String,
+    pub version: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(
+    untagged,
+    expecting = "a package ID, or { id = \"<ID>\", version = \"<version>\" }"
+)]
+enum PackageEntry {
+    Id(String),
+    Pinned(PinnedEntry),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PinnedEntry {
+    id: String,
+    version: String,
+}
+
+impl From<PackageEntry> for Package {
+    fn from(entry: PackageEntry) -> Self {
+        match entry {
+            PackageEntry::Id(id) => Self { id, version: None },
+            PackageEntry::Pinned(PinnedEntry { id, version }) => Self {
+                id,
+                version: Some(version),
+            },
+        }
+    }
 }
 
 pub const TEMPLATE: &str = r#"
@@ -22,6 +59,7 @@ version = 1
 
 # winget package IDs to install. Find an ID with `winget search <name>`.
 # Example: winget = ["Git.Git", "Microsoft.PowerToys"]
+# Pin a version: { id = "Git.Git", version = "2.47.1" }
 winget = []
 "#
 .trim_ascii_start();
@@ -52,18 +90,25 @@ pub fn load(path: &Path) -> Result<Config> {
             config.version
         );
     }
+    let mut seen = HashSet::new();
     let errors: Vec<String> = config
         .winget
         .iter()
-        .filter_map(|id| {
-            check_winget_id(id)
-                .err()
-                .map(|reason| format!("  {id:?}: {reason}"))
+        .filter_map(|package| {
+            let id = &package.id;
+            let reason = if !seen.insert(id.as_str()) {
+                Err("the ID is in the list more than once".into())
+            } else if package.version.as_deref() == Some("") {
+                Err("the version is empty".into())
+            } else {
+                check_winget_id(id)
+            };
+            reason.err().map(|reason| format!("  {id:?}: {reason}"))
         })
         .collect();
     if !errors.is_empty() {
         bail!(
-            "{}: invalid winget package IDs:\n{}",
+            "{}: invalid winget packages:\n{}",
             path.display(),
             errors.join("\n")
         );

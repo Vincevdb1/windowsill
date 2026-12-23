@@ -1,10 +1,9 @@
-use std::collections::HashSet;
 use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 
-use super::Provider;
+use super::{Installed, Provider};
 
 const UPDATE_NOT_APPLICABLE: u32 = 0x8A15_002B;
 const PACKAGE_ALREADY_INSTALLED: u32 = 0x8A15_0061;
@@ -72,12 +71,13 @@ impl Provider for Winget {
 
     /// Run `winget export -o <tmp>.json` and read the package IDs from the JSON.
     /// Never parse the `winget list` table: it truncates names and columns.
-    fn installed(&self) -> Result<HashSet<String>> {
+    fn installed(&self) -> Result<Installed> {
         let path = std::env::temp_dir().join(format!("sill-winget-{}.json", std::process::id()));
         let result = run(Command::new("winget")
             .arg("export")
             .arg("-o")
             .arg(&path)
+            .arg("--include-versions")
             .args(NON_INTERACTIVE)
             .stdout(Stdio::null()));
         let text = std::fs::read_to_string(&path);
@@ -87,8 +87,9 @@ impl Provider for Winget {
         parse_export(&text)
     }
 
-    fn install(&self, id: &str) -> Result<()> {
-        let code = run(Command::new("winget")
+    fn install(&self, id: &str, version: Option<&str>) -> Result<()> {
+        let mut command = Command::new("winget");
+        command
             .args([
                 "install",
                 "--id",
@@ -99,7 +100,11 @@ impl Provider for Winget {
                 "--silent",
                 "--accept-package-agreements",
             ])
-            .args(NON_INTERACTIVE))?;
+            .args(NON_INTERACTIVE);
+        if let Some(version) = version {
+            command.args(["--version", version, "--force"]);
+        }
+        let code = run(&mut command)?;
         if code == PACKAGE_ALREADY_INSTALLED {
             return Ok(());
         }
@@ -107,6 +112,29 @@ impl Provider for Winget {
             bail!("no winget package has the ID {id}. Find the ID with `winget search <name>`");
         }
         check(&format!("winget install {id}"), code)
+    }
+
+    fn latest(&self, id: &str) -> Result<String> {
+        let output = Command::new("winget")
+            .args([
+                "show",
+                "--id",
+                id,
+                "--exact",
+                "--source",
+                "winget",
+                "--output-locale",
+                "en-US",
+            ])
+            .args(NON_INTERACTIVE)
+            .stderr(Stdio::inherit())
+            .output()
+            .context("cannot run winget. Is it installed?")?;
+        let text = String::from_utf8_lossy(&output.stdout);
+        text.lines()
+            .find_map(|line| line.trim().strip_prefix("Version: "))
+            .map(|version| version.trim().to_string())
+            .with_context(|| format!("cannot read the latest version of {id}"))
     }
 
     fn update(&self, id: &str) -> Result<bool> {
@@ -171,14 +199,17 @@ struct Source {
 #[serde(rename_all = "PascalCase")]
 struct Package {
     package_identifier: String,
+    #[serde(default)]
+    version: String,
 }
 
-fn parse_export(text: &str) -> Result<HashSet<String>> {
+fn parse_export(text: &str) -> Result<Installed> {
     let export: Export = serde_json::from_str(text).context("invalid winget export JSON")?;
-    Ok(export
-        .sources
-        .into_iter()
-        .flat_map(|source| source.packages)
-        .map(|package| package.package_identifier)
-        .collect())
+    Ok(Installed::new(
+        export
+            .sources
+            .into_iter()
+            .flat_map(|source| source.packages)
+            .map(|package| (package.package_identifier, package.version)),
+    ))
 }
