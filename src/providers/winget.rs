@@ -27,8 +27,8 @@ pub struct Winget {
     _checked: (),
 }
 
-impl Provider for Winget {
-    fn new() -> Result<Self> {
+impl Winget {
+    pub fn new() -> Result<Self> {
         if !Self::is_available() {
             bail!(
                 "winget is not available. Run `sill provider install winget`, \
@@ -38,7 +38,7 @@ impl Provider for Winget {
         Ok(Self { _checked: () })
     }
 
-    fn is_available() -> bool {
+    pub fn is_available() -> bool {
         Command::new("winget")
             .arg("--version")
             .stdout(Stdio::null())
@@ -47,7 +47,7 @@ impl Provider for Winget {
             .is_ok_and(|status| status.success())
     }
 
-    fn install_tool() -> Result<()> {
+    pub fn install_tool() -> Result<()> {
         let status = Command::new("powershell.exe")
             .args([
                 "-NoProfile",
@@ -68,7 +68,9 @@ impl Provider for Winget {
         }
         Ok(())
     }
+}
 
+impl Provider for Winget {
     fn installed(&self) -> Result<Installed> {
         Ok(Installed::new(
             export()?
@@ -167,6 +169,32 @@ impl Provider for Winget {
             .args(NON_INTERACTIVE))?;
         check(&format!("winget uninstall {id}"), code)
     }
+}
+
+pub fn check_id(id: &str) -> Result<(), String> {
+    if id.is_empty() {
+        return Err("the ID is empty".into());
+    }
+    if id.len() > 128 {
+        return Err("the ID is longer than 128 characters".into());
+    }
+    if let Some(c) = id
+        .chars()
+        .find(|&c| c.is_whitespace() || c.is_control() || r#"\/:*?"<>|"#.contains(c))
+    {
+        return Err(format!("the ID contains {c:?}"));
+    }
+    let segments: Vec<&str> = id.split('.').collect();
+    if segments.len() > 8 {
+        return Err("the ID has more than 8 parts".into());
+    }
+    if segments.iter().any(|segment| segment.is_empty()) {
+        return Err("the ID has an empty part between dots".into());
+    }
+    if segments.iter().any(|segment| segment.chars().count() > 32) {
+        return Err("a part of the ID is longer than 32 characters".into());
+    }
+    Ok(())
 }
 
 /// Run `winget export -o <tmp>.json` and read the JSON.

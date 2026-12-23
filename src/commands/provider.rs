@@ -3,8 +3,7 @@ use anyhow::Result;
 use clap::{Subcommand, ValueEnum};
 use owo_colors::OwoColorize;
 
-use crate::providers::Provider;
-use crate::providers::winget::Winget;
+use crate::providers::ProviderName;
 use crate::ui;
 
 #[derive(Subcommand)]
@@ -13,31 +12,6 @@ pub enum ProviderCommand {
     List,
     /// Install a package tool, such as winget.
     Install { provider: ProviderName },
-}
-
-#[derive(Clone, Copy, ValueEnum)]
-pub enum ProviderName {
-    Winget,
-}
-
-impl ProviderName {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Winget => "winget",
-        }
-    }
-
-    fn is_available(self) -> bool {
-        match self {
-            Self::Winget => Winget::is_available(),
-        }
-    }
-
-    fn install_tool(self) -> Result<()> {
-        match self {
-            Self::Winget => Winget::install_tool(),
-        }
-    }
 }
 
 pub fn run(command: ProviderCommand) -> Result<()> {

@@ -3,20 +3,50 @@ pub mod winget;
 use std::collections::HashMap;
 
 use anyhow::Result;
+use clap::ValueEnum;
+use serde::{Deserialize, Serialize};
+
+use winget::Winget;
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, ValueEnum, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProviderName {
+    Winget,
+}
+
+impl ProviderName {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Winget => "winget",
+        }
+    }
+
+    pub fn is_available(self) -> bool {
+        match self {
+            Self::Winget => Winget::is_available(),
+        }
+    }
+
+    pub fn install_tool(self) -> Result<()> {
+        match self {
+            Self::Winget => Winget::install_tool(),
+        }
+    }
+
+    pub fn create(self) -> Result<Box<dyn Provider>> {
+        Ok(match self {
+            Self::Winget => Box::new(Winget::new()?),
+        })
+    }
+
+    pub fn check_id(self, id: &str) -> Result<(), String> {
+        match self {
+            Self::Winget => winget::check_id(id),
+        }
+    }
+}
 
 pub trait Provider {
-    fn new() -> Result<Self>
-    where
-        Self: Sized;
-
-    fn is_available() -> bool
-    where
-        Self: Sized;
-
-    fn install_tool() -> Result<()>
-    where
-        Self: Sized;
-
     fn installed(&self) -> Result<Installed>;
 
     /// Installed package IDs that the config can use, with their original case.
@@ -32,7 +62,7 @@ pub trait Provider {
     fn remove(&self, id: &str) -> Result<()>;
 }
 
-/// Installed package versions. winget package IDs are case-insensitive.
+/// Installed package versions. Package IDs are case-insensitive.
 pub struct Installed(HashMap<String, String>);
 
 impl Installed {

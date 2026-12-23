@@ -4,8 +4,7 @@ use clap::Args;
 use owo_colors::{AnsiColors, OwoColorize};
 
 use super::{ConfigArg, confirm};
-use crate::providers::Provider;
-use crate::providers::winget::Winget;
+use crate::providers::ProviderName;
 use crate::{config, state, ui};
 
 #[derive(Args)]
@@ -18,7 +17,7 @@ pub struct UpdateArgs {
 }
 
 pub fn run(args: UpdateArgs) -> Result<()> {
-    let provider = Winget::new()?;
+    let provider = ProviderName::Winget.create()?;
     let config = config::load(&args.config.path()?)?;
     let state_path = state::path()?;
     let state = state::load(&state_path)?;

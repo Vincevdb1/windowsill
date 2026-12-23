@@ -6,12 +6,15 @@ use owo_colors::{AnsiColors, OwoColorize};
 
 use super::ConfigArg;
 use crate::check::{self, Action};
-use crate::providers::Provider;
-use crate::providers::winget::Winget;
+use crate::providers::{Provider, ProviderName};
 use crate::{config, state, ui};
 
 pub fn run(config: ConfigArg) -> Result<()> {
-    let actions = make_plan(&config.path()?, &state::path()?, &Winget::new()?)?;
+    let actions = make_plan(
+        &config.path()?,
+        &state::path()?,
+        &*ProviderName::Winget.create()?,
+    )?;
     print_plan(&actions);
     Ok(())
 }

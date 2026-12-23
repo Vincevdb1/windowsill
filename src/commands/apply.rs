@@ -7,8 +7,7 @@ use owo_colors::AnsiColors;
 use super::check::{make_plan, print_plan};
 use super::{ConfigArg, confirm, save_state};
 use crate::check::{self, Action};
-use crate::providers::Provider;
-use crate::providers::winget::Winget;
+use crate::providers::ProviderName;
 use crate::{state, ui};
 
 #[derive(Args)]
@@ -21,9 +20,9 @@ pub struct ApplyArgs {
 }
 
 pub fn run(args: ApplyArgs) -> Result<()> {
-    let provider = Winget::new()?;
+    let provider = ProviderName::Winget.create()?;
     let state_path = state::path()?;
-    let actions = make_plan(&args.config.path()?, &state_path, &provider)?;
+    let actions = make_plan(&args.config.path()?, &state_path, &*provider)?;
     print_plan(&actions);
     let work: Vec<&Action> = actions
         .iter()

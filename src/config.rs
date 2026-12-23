@@ -6,6 +6,8 @@ use std::path::Path;
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 
+use crate::providers::ProviderName;
+
 /// The only config version that v0.1 accepts.
 pub const SUPPORTED_VERSION: u32 = 1;
 
@@ -101,7 +103,7 @@ pub fn load(path: &Path) -> Result<Config> {
             } else if package.version.as_deref() == Some("") {
                 Err("the version is empty".into())
             } else {
-                check_winget_id(id)
+                ProviderName::Winget.check_id(id)
             };
             reason.err().map(|reason| format!("  {id:?}: {reason}"))
         })
@@ -114,30 +116,4 @@ pub fn load(path: &Path) -> Result<Config> {
         );
     }
     Ok(config)
-}
-
-fn check_winget_id(id: &str) -> Result<(), String> {
-    if id.is_empty() {
-        return Err("the ID is empty".into());
-    }
-    if id.len() > 128 {
-        return Err("the ID is longer than 128 characters".into());
-    }
-    if let Some(c) = id
-        .chars()
-        .find(|&c| c.is_whitespace() || c.is_control() || r#"\/:*?"<>|"#.contains(c))
-    {
-        return Err(format!("the ID contains {c:?}"));
-    }
-    let segments: Vec<&str> = id.split('.').collect();
-    if segments.len() > 8 {
-        return Err("the ID has more than 8 parts".into());
-    }
-    if segments.iter().any(|segment| segment.is_empty()) {
-        return Err("the ID has an empty part between dots".into());
-    }
-    if segments.iter().any(|segment| segment.chars().count() > 32) {
-        return Err("a part of the ID is longer than 32 characters".into());
-    }
-    Ok(())
 }

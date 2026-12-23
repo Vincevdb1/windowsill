@@ -7,9 +7,7 @@ use owo_colors::OwoColorize;
 use toml_edit::{Array, DocumentMut};
 
 use super::ConfigArg;
-use super::provider::ProviderName;
-use crate::providers::Provider;
-use crate::providers::winget::Winget;
+use crate::providers::ProviderName;
 use crate::{config, ui};
 
 #[derive(Args)]
@@ -22,9 +20,7 @@ pub struct ImportArgs {
 pub fn run(args: ImportArgs) -> Result<()> {
     let path = args.config.path()?;
     let config = config::load(&path)?;
-    let provider = match args.provider {
-        ProviderName::Winget => Winget::new()?,
-    };
+    let provider = args.provider.create()?;
     let name = args.provider.name();
 
     let known: HashSet<String> = config
