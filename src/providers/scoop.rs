@@ -104,6 +104,10 @@ impl Provider for Scoop {
         )
     }
 
+    fn refresh(&self) -> Result<()> {
+        run("update", scoop().arg("update"))
+    }
+
     fn latest(&self, id: &str) -> Result<String> {
         let output = scoop()
             .args(["info", id])
@@ -114,7 +118,12 @@ impl Provider for Scoop {
         text.lines()
             .filter(|line| line.starts_with("Version"))
             .find_map(|line| line.split_once(':'))
-            .map(|(_, version)| version.trim().to_string())
+            .and_then(|(_, version)| match version.split_once("(Update to ") {
+                // An outdated app shows `<installed> (Update to <latest> available)`.
+                Some((_, update)) => update.split_whitespace().next(),
+                None => Some(version.trim()),
+            })
+            .map(str::to_string)
             .with_context(|| format!("cannot read the latest version of {id}"))
     }
 
@@ -151,7 +160,9 @@ fn app(id: &str) -> &str {
 /// cmd.exe cannot start in a UNC folder, such as a WSL path.
 fn scoop() -> Command {
     let mut command = Command::new("scoop.cmd");
-    command.env("NO_COLOR", "1").current_dir(std::env::temp_dir());
+    command
+        .env("NO_COLOR", "1")
+        .current_dir(std::env::temp_dir());
     command
 }
 

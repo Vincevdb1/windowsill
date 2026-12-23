@@ -63,6 +63,11 @@ pub trait Provider {
     /// Install one package by its ID.
     fn install(&self, id: &str, version: Option<&str>) -> Result<()>;
 
+    /// Get the newest package data before `latest`.
+    fn refresh(&self) -> Result<()> {
+        Ok(())
+    }
+
     fn latest(&self, id: &str) -> Result<String>;
 
     fn update(&self, id: &str) -> Result<bool>;

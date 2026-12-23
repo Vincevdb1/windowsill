@@ -44,6 +44,7 @@ pub fn run(args: UpdateArgs) -> Result<()> {
         }
     }
     for (provider, packages) in &providers {
+        provider.refresh()?;
         let installed = provider.installed()?;
         for &id in packages {
             let Some(now) = installed.get(id) else {
