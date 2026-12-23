@@ -5,7 +5,7 @@ use owo_colors::{AnsiColors, OwoColorize};
 
 use super::{ConfigArg, confirm};
 use crate::providers::Provider;
-use crate::{config, state, ui};
+use crate::{check, config, state, ui};
 
 #[derive(Args)]
 pub struct UpdateArgs {
@@ -51,7 +51,7 @@ pub fn run(args: UpdateArgs) -> Result<()> {
                 continue;
             };
             match provider.latest(id) {
-                Ok(latest) if latest != *now => {
+                Ok(latest) if check::is_newer(&latest, now) => {
                     println!(
                         "  {} {id:<width$}  {} → {}",
                         "↑".cyan().bold(),

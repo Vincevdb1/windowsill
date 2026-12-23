@@ -75,3 +75,24 @@ pub fn managed_after(actions: &[Action], failed: &HashSet<&str>) -> BTreeSet<Str
 fn same_version(a: &str, b: &str) -> bool {
     a.trim_end_matches(".0") == b.trim_end_matches(".0")
 }
+
+/// winget writes `> 1.2` when the installed version is newer than its source.
+pub fn is_newer(latest: &str, now: &str) -> bool {
+    if now.starts_with('>') {
+        return false;
+    }
+    let parse = |version: &str| {
+        let mut parts = version
+            .split('.')
+            .map(str::parse::<u64>)
+            .collect::<Result<Vec<_>, _>>()?;
+        while parts.last() == Some(&0) {
+            parts.pop();
+        }
+        Ok::<_, std::num::ParseIntError>(parts)
+    };
+    match (parse(latest), parse(now)) {
+        (Ok(latest), Ok(now)) => latest > now,
+        _ => latest != now,
+    }
+}
