@@ -3,7 +3,7 @@ use std::process::{Command, Stdio};
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 
-use super::{Installed, Provider};
+use super::{Installed, Provider, refresh_env};
 
 const UPDATE_NOT_APPLICABLE: u32 = 0x8A15_002B;
 const PACKAGE_ALREADY_INSTALLED: u32 = 0x8A15_0061;
@@ -61,6 +61,7 @@ impl Winget {
         if !status.success() {
             bail!("winget install failed. Install App Installer from {STORE_URL}");
         }
+        refresh_env()?;
         if !Self::is_available() {
             bail!(
                 "winget is installed, but `winget --version` fails. Open a new terminal and try again"

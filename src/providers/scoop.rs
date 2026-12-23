@@ -3,7 +3,7 @@ use std::process::{Command, Stdio};
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 
-use super::{Installed, Provider};
+use super::{Installed, Provider, refresh_env};
 
 const BOOTSTRAP: &str = "irm get.scoop.sh | iex";
 
@@ -42,6 +42,7 @@ impl Scoop {
         if !status.success() {
             bail!("scoop install failed");
         }
+        refresh_env()?;
         if !Self::is_available() {
             bail!(
                 "scoop is installed, but `scoop --version` fails. Open a new terminal and try again"

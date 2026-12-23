@@ -3,6 +3,7 @@ use anyhow::{Result, bail};
 use clap::Args;
 use owo_colors::{AnsiColors, OwoColorize};
 
+use super::provider::ensure;
 use super::{ConfigArg, confirm};
 use crate::providers::Provider;
 use crate::{check, config, state, ui};
@@ -40,7 +41,7 @@ pub fn run(args: UpdateArgs) -> Result<()> {
             .map(|package| package.id.as_str())
             .collect();
         if !packages.is_empty() {
-            providers.push((name.create()?, packages));
+            providers.push((ensure(*name, args.yes)?, packages));
         }
     }
     for (provider, packages) in &providers {

@@ -7,6 +7,7 @@ use owo_colors::OwoColorize;
 use toml_edit::{Array, DocumentMut};
 
 use super::ConfigArg;
+use super::provider::ensure;
 use crate::providers::ProviderName;
 use crate::{config, ui};
 
@@ -20,7 +21,7 @@ pub struct ImportArgs {
 pub fn run(args: ImportArgs) -> Result<()> {
     let path = args.config.path()?;
     let config = config::load(&path)?;
-    let provider = args.provider.create()?;
+    let provider = ensure(args.provider, false)?;
     let name = args.provider.name();
 
     let known: HashSet<String> = config

@@ -5,13 +5,13 @@ use owo_colors::{AnsiColors, OwoColorize};
 use super::{ConfigArg, providers};
 use crate::check::{self, Action};
 use crate::config::Config;
-use crate::providers::{Provider, ProviderName};
+use crate::providers::{Installed, ProviderName};
 use crate::state::State;
 use crate::{config, state, ui};
 
 pub struct Plan {
     pub name: ProviderName,
-    pub provider: Box<dyn Provider>,
+    pub available: bool,
     pub actions: Vec<Action>,
 }
 
@@ -26,14 +26,19 @@ pub fn make_plan(config: &Config, state: &State) -> Result<Vec<Plan>> {
     providers(config, state)
         .into_iter()
         .map(|name| {
-            let provider = name.create()?;
-            let installed = provider.installed()?;
             let desired = config.packages.get(&name).map_or(&[][..], Vec::as_slice);
             let managed = state.managed.get(&name).cloned().unwrap_or_default();
+            let available = name.is_available();
+            // With managed packages, a missing tool is an error: an empty list would forget them.
+            let installed = if available || !managed.is_empty() {
+                name.create()?.installed()?
+            } else {
+                Installed::new([])
+            };
             Ok(Plan {
                 name,
                 actions: check::compute(desired, &installed, &managed),
-                provider,
+                available,
             })
         })
         .collect()
@@ -48,7 +53,12 @@ pub fn print_plan(plans: &[Plan]) {
         .unwrap_or(0);
     let (mut install, mut change, mut remove, mut unchanged) = (0, 0, 0, 0);
     for plan in plans {
-        println!("{}", plan.name.name().bold());
+        let note = if plan.available {
+            ""
+        } else {
+            " (not installed)"
+        };
+        println!("{}{}", plan.name.name().bold(), note.yellow());
         for action in &plan.actions {
             match action {
                 Action::Install { id, version } => {

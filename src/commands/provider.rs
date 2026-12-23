@@ -1,9 +1,10 @@
 use anstream::println;
-use anyhow::Result;
+use anyhow::{Result, bail};
 use clap::{Subcommand, ValueEnum};
 use owo_colors::OwoColorize;
 
-use crate::providers::ProviderName;
+use super::confirm;
+use crate::providers::{Provider, ProviderName, refresh_env};
 use crate::ui;
 
 #[derive(Subcommand)]
@@ -22,6 +23,21 @@ pub fn run(command: ProviderCommand) -> Result<()> {
         }
         ProviderCommand::Install { provider } => install(provider),
     }
+}
+
+/// Get a provider, and offer to install its tool when it is missing.
+pub fn ensure(provider: ProviderName, yes: bool) -> Result<Box<dyn Provider>> {
+    if !provider.is_available() {
+        refresh_env()?;
+    }
+    if !provider.is_available() {
+        let name = provider.name();
+        if !yes && !confirm(&format!("{name} is not installed. Install it now?"))? {
+            bail!("{name} is not installed");
+        }
+        install(provider)?;
+    }
+    provider.create()
 }
 
 fn list() {

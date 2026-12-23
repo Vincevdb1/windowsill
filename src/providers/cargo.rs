@@ -5,8 +5,7 @@ use inquire::Select;
 
 use super::scoop::Scoop;
 use super::winget::Winget;
-use super::{Installed, Provider};
-use crate::ui;
+use super::{Installed, Provider, refresh_env};
 
 pub struct Cargo {
     _checked: (),
@@ -31,11 +30,24 @@ impl Cargo {
 
     pub fn install_tool() -> Result<()> {
         match Select::new("Install cargo with:", vec!["winget", "scoop"]).prompt()? {
-            "winget" => Winget::new()?.install("Rustlang.Rust.MSVC", None)?,
-            _ => Scoop::new()?.install("rust", None)?,
+            "winget" => {
+                if !Winget::is_available() {
+                    Winget::install_tool()?;
+                }
+                Winget::new()?.install("Rustlang.Rust.MSVC", None)?;
+            }
+            _ => {
+                if !Scoop::is_available() {
+                    Scoop::install_tool()?;
+                }
+                Scoop::new()?.install("rust", None)?;
+            }
         }
+        refresh_env()?;
         if !Self::is_available() {
-            ui::warn("Open a new terminal to use cargo.");
+            bail!(
+                "cargo is installed, but `cargo --version` fails. Open a new terminal and try again"
+            );
         }
         Ok(())
     }

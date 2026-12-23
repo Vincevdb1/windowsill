@@ -3,8 +3,9 @@ pub mod scoop;
 pub mod winget;
 
 use std::collections::HashMap;
+use std::process::{Command, Stdio};
 
-use anyhow::Result;
+use anyhow::{Context, Result, bail};
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
@@ -60,6 +61,46 @@ impl ProviderName {
             Self::Cargo => cargo::check_id(id),
         }
     }
+}
+
+const READ_ENV: &str = r#"
+[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
+@{
+    path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+    user = [Environment]::GetEnvironmentVariables('User')
+} | ConvertTo-Json
+"#;
+
+#[derive(Deserialize)]
+struct RegistryEnv {
+    path: String,
+    user: HashMap<String, String>,
+}
+
+/// A new tool changes PATH and other variables only for new processes, so read them again.
+/// Variables that this process already has keep their value.
+pub fn refresh_env() -> Result<()> {
+    let output = Command::new("powershell.exe")
+        .args(["-NoProfile", "-Command", READ_ENV])
+        .stderr(Stdio::inherit())
+        .output()
+        .context("cannot run powershell.exe")?;
+    if !output.status.success() {
+        bail!("cannot read the environment variables");
+    }
+    let env: RegistryEnv =
+        serde_json::from_slice(&output.stdout).context("invalid environment JSON")?;
+    let path = format!("{};{}", std::env::var("PATH").unwrap_or_default(), env.path);
+    // SAFETY: `set_var` is always safe on Windows.
+    unsafe {
+        std::env::set_var("PATH", path);
+        for (name, value) in env.user {
+            if std::env::var_os(&name).is_none() {
+                std::env::set_var(name, value);
+            }
+        }
+    }
+    Ok(())
 }
 
 pub trait Provider {
