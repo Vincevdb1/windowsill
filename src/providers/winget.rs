@@ -94,6 +94,8 @@ impl Provider for Winget {
                 "--id",
                 id,
                 "--exact",
+                "--source",
+                "winget",
                 "--silent",
                 "--accept-package-agreements",
             ])
@@ -114,6 +116,8 @@ impl Provider for Winget {
                 "--id",
                 id,
                 "--exact",
+                "--source",
+                "winget",
                 "--silent",
                 "--accept-package-agreements",
             ])
