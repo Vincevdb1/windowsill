@@ -77,8 +77,9 @@ fn same_version(a: &str, b: &str) -> bool {
 }
 
 /// winget writes `> 1.2` when the installed version is newer than its source.
+/// It writes `Unknown` for most Store apps. The Store updates these itself.
 pub fn is_newer(latest: &str, now: &str) -> bool {
-    if now.starts_with('>') {
+    if now.starts_with('>') || latest == "Unknown" {
         return false;
     }
     let parse = |version: &str| {

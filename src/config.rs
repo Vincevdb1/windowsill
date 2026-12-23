@@ -63,6 +63,10 @@ version = 1
 # Pin a version: { id = "Git.Git", version = "2.47.1" }
 winget = []
 
+# Microsoft Store apps to install. Find an ID with `winget search <name> --source msstore`.
+# Example: msstore = ["9NCBCSZSJRSB"]
+# msstore = []
+
 # scoop apps to install, as "app" or "bucket/app". Find one with `scoop search <name>`.
 # Example: scoop = ["git", "extras/vlc"]
 # scoop = []

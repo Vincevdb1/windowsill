@@ -34,7 +34,7 @@ impl Cargo {
                 if !Winget::is_available() {
                     Winget::install_tool()?;
                 }
-                Winget::new()?.install("Rustlang.Rust.MSVC", None)?;
+                Winget::new("winget")?.install("Rustlang.Rust.MSVC", None)?;
             }
             _ => {
                 if !Scoop::is_available() {

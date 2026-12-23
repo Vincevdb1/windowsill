@@ -23,19 +23,20 @@ Repair-WinGetPackageManager -Latest -Force
 
 const NON_INTERACTIVE: &[&str] = &["--disable-interactivity", "--accept-source-agreements"];
 
+/// One winget source: `winget` or `msstore`.
 pub struct Winget {
-    _checked: (),
+    source: &'static str,
 }
 
 impl Winget {
-    pub fn new() -> Result<Self> {
+    pub fn new(source: &'static str) -> Result<Self> {
         if !Self::is_available() {
             bail!(
                 "winget is not available. Run `sill provider install winget`, \
                  or install App Installer from {STORE_URL}"
             );
         }
-        Ok(Self { _checked: () })
+        Ok(Self { source })
     }
 
     pub fn is_available() -> bool {
@@ -69,12 +70,31 @@ impl Winget {
         }
         Ok(())
     }
+
+    fn show(&self, id: &str) -> Result<String> {
+        let output = Command::new("winget")
+            .args([
+                "show",
+                "--id",
+                id,
+                "--exact",
+                "--source",
+                self.source,
+                "--output-locale",
+                "en-US",
+            ])
+            .args(NON_INTERACTIVE)
+            .stderr(Stdio::inherit())
+            .output()
+            .context("cannot run winget. Is it installed?")?;
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    }
 }
 
 impl Provider for Winget {
     fn installed(&self) -> Result<Installed> {
         Ok(Installed::new(
-            export()?
+            export(self.source)?
                 .sources
                 .into_iter()
                 .flat_map(|source| source.packages)
@@ -83,15 +103,26 @@ impl Provider for Winget {
     }
 
     fn import(&self) -> Result<Vec<String>> {
-        let mut ids: Vec<String> = export()?
+        let mut ids: Vec<String> = export(self.source)?
             .sources
             .into_iter()
-            .filter(|source| source.source_details.name == "winget")
             .flat_map(|source| source.packages)
             .map(|package| package.package_identifier)
             .collect();
         ids.sort_unstable_by_key(|id| id.to_lowercase());
         Ok(ids)
+    }
+
+    fn display_name(&self, id: &str) -> Option<String> {
+        if self.source != "msstore" {
+            return None;
+        }
+        // The first line is `Found <name> [<ID>]`.
+        let text = self.show(id).ok()?;
+        let line = text
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("Found "))?;
+        Some(line.rsplit_once(" [")?.0.to_string())
     }
 
     fn install(&self, id: &str, version: Option<&str>) -> Result<()> {
@@ -103,7 +134,7 @@ impl Provider for Winget {
                 id,
                 "--exact",
                 "--source",
-                "winget",
+                self.source,
                 "--silent",
                 "--accept-package-agreements",
             ])
@@ -116,28 +147,16 @@ impl Provider for Winget {
             return Ok(());
         }
         if code == NO_PACKAGE_FOUND {
-            bail!("no winget package has the ID {id}. Find the ID with `winget search <name>`");
+            bail!(
+                "no {0} package has the ID {id}. Find the ID with `winget search <name> --source {0}`",
+                self.source
+            );
         }
         check(&format!("winget install {id}"), code)
     }
 
     fn latest(&self, id: &str) -> Result<String> {
-        let output = Command::new("winget")
-            .args([
-                "show",
-                "--id",
-                id,
-                "--exact",
-                "--source",
-                "winget",
-                "--output-locale",
-                "en-US",
-            ])
-            .args(NON_INTERACTIVE)
-            .stderr(Stdio::inherit())
-            .output()
-            .context("cannot run winget. Is it installed?")?;
-        let text = String::from_utf8_lossy(&output.stdout);
+        let text = self.show(id)?;
         text.lines()
             .find_map(|line| line.trim().strip_prefix("Version: "))
             .map(|version| version.trim().to_string())
@@ -152,7 +171,7 @@ impl Provider for Winget {
                 id,
                 "--exact",
                 "--source",
-                "winget",
+                self.source,
                 "--silent",
                 "--accept-package-agreements",
             ])
@@ -198,15 +217,25 @@ pub fn check_id(id: &str) -> Result<(), String> {
     Ok(())
 }
 
+pub fn check_store_id(id: &str) -> Result<(), String> {
+    if id.is_empty() {
+        return Err("the ID is empty".into());
+    }
+    if let Some(c) = id.chars().find(|c| !c.is_ascii_alphanumeric()) {
+        return Err(format!("the ID contains {c:?}"));
+    }
+    Ok(())
+}
+
 /// Run `winget export -o <tmp>.json` and read the JSON.
 /// Never parse the `winget list` table: it truncates names and columns.
-fn export() -> Result<Export> {
+fn export(source: &str) -> Result<Export> {
     let path = std::env::temp_dir().join(format!("sill-winget-{}.json", std::process::id()));
     let result = run(Command::new("winget")
         .arg("export")
         .arg("-o")
         .arg(&path)
-        .arg("--include-versions")
+        .args(["--include-versions", "--source", source])
         .args(NON_INTERACTIVE)
         .stdout(Stdio::null()));
     let text = std::fs::read_to_string(&path);
@@ -244,13 +273,6 @@ struct Export {
 struct Source {
     #[serde(default)]
     packages: Vec<Package>,
-    source_details: SourceDetails,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "PascalCase")]
-struct SourceDetails {
-    name: String,
 }
 
 #[derive(Deserialize)]

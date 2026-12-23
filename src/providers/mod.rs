@@ -17,6 +17,7 @@ use winget::Winget;
 #[serde(rename_all = "lowercase")]
 pub enum ProviderName {
     Winget,
+    Msstore,
     Scoop,
     Cargo,
 }
@@ -25,6 +26,7 @@ impl ProviderName {
     pub fn name(self) -> &'static str {
         match self {
             Self::Winget => "winget",
+            Self::Msstore => "msstore",
             Self::Scoop => "scoop",
             Self::Cargo => "cargo",
         }
@@ -32,7 +34,7 @@ impl ProviderName {
 
     pub fn is_available(self) -> bool {
         match self {
-            Self::Winget => Winget::is_available(),
+            Self::Winget | Self::Msstore => Winget::is_available(),
             Self::Scoop => Scoop::is_available(),
             Self::Cargo => Cargo::is_available(),
         }
@@ -40,7 +42,7 @@ impl ProviderName {
 
     pub fn install_tool(self) -> Result<()> {
         match self {
-            Self::Winget => Winget::install_tool(),
+            Self::Winget | Self::Msstore => Winget::install_tool(),
             Self::Scoop => Scoop::install_tool(),
             Self::Cargo => Cargo::install_tool(),
         }
@@ -48,7 +50,7 @@ impl ProviderName {
 
     pub fn create(self) -> Result<Box<dyn Provider>> {
         Ok(match self {
-            Self::Winget => Box::new(Winget::new()?),
+            Self::Winget | Self::Msstore => Box::new(Winget::new(self.name())?),
             Self::Scoop => Box::new(Scoop::new()?),
             Self::Cargo => Box::new(Cargo::new()?),
         })
@@ -57,6 +59,7 @@ impl ProviderName {
     pub fn check_id(self, id: &str) -> Result<(), String> {
         match self {
             Self::Winget => winget::check_id(id),
+            Self::Msstore => winget::check_store_id(id),
             Self::Scoop => scoop::check_id(id),
             Self::Cargo => cargo::check_id(id),
         }
@@ -108,6 +111,11 @@ pub trait Provider {
 
     /// Installed package IDs that the config can use, with their original case.
     fn import(&self) -> Result<Vec<String>>;
+
+    /// The display name, for a provider with unreadable IDs.
+    fn display_name(&self, _id: &str) -> Option<String> {
+        None
+    }
 
     /// Install one package by its ID.
     fn install(&self, id: &str, version: Option<&str>) -> Result<()>;
