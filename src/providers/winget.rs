@@ -1,0 +1,178 @@
+use std::collections::HashSet;
+use std::process::{Command, Stdio};
+
+use anyhow::{Context, Result, bail};
+use serde::Deserialize;
+
+use super::Provider;
+
+const UPDATE_NOT_APPLICABLE: u32 = 0x8A15_002B;
+const PACKAGE_ALREADY_INSTALLED: u32 = 0x8A15_0061;
+const NO_PACKAGE_FOUND: u32 = 0x8A15_0014;
+
+const STORE_URL: &str = "https://apps.microsoft.com/detail/9NBLGGH4NNS1";
+
+const BOOTSTRAP: &str = r#"
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+Install-PackageProvider -Name NuGet -Force -Scope CurrentUser | Out-Null
+Install-Module -Name Microsoft.WinGet.Client -Repository PSGallery -Force -Scope CurrentUser
+Repair-WinGetPackageManager -Latest -Force
+"#;
+
+const NON_INTERACTIVE: &[&str] = &["--disable-interactivity", "--accept-source-agreements"];
+
+pub struct Winget {
+    _checked: (),
+}
+
+impl Provider for Winget {
+    fn new() -> Result<Self> {
+        if !Self::is_available() {
+            bail!(
+                "winget is not available. Run `sill provider install winget`, \
+                 or install App Installer from {STORE_URL}"
+            );
+        }
+        Ok(Self { _checked: () })
+    }
+
+    fn is_available() -> bool {
+        Command::new("winget")
+            .arg("--version")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    }
+
+    fn install_tool() -> Result<()> {
+        let status = Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                BOOTSTRAP,
+            ])
+            .status()
+            .context("cannot run powershell.exe")?;
+        if !status.success() {
+            bail!("winget install failed. Install App Installer from {STORE_URL}");
+        }
+        if !Self::is_available() {
+            bail!(
+                "winget is installed, but `winget --version` fails. Open a new terminal and try again"
+            );
+        }
+        Ok(())
+    }
+
+    /// Run `winget export -o <tmp>.json` and read the package IDs from the JSON.
+    /// Never parse the `winget list` table: it truncates names and columns.
+    fn installed(&self) -> Result<HashSet<String>> {
+        let path = std::env::temp_dir().join(format!("sill-winget-{}.json", std::process::id()));
+        let result = run(Command::new("winget")
+            .arg("export")
+            .arg("-o")
+            .arg(&path)
+            .args(NON_INTERACTIVE)
+            .stdout(Stdio::null()));
+        let text = std::fs::read_to_string(&path);
+        let _ = std::fs::remove_file(&path);
+        check("winget export", result?)?;
+        let text = text.with_context(|| format!("cannot read {}", path.display()))?;
+        parse_export(&text)
+    }
+
+    fn install(&self, id: &str) -> Result<()> {
+        let code = run(Command::new("winget")
+            .args([
+                "install",
+                "--id",
+                id,
+                "--exact",
+                "--silent",
+                "--accept-package-agreements",
+            ])
+            .args(NON_INTERACTIVE))?;
+        if code == PACKAGE_ALREADY_INSTALLED {
+            return Ok(());
+        }
+        if code == NO_PACKAGE_FOUND {
+            bail!("no winget package has the ID {id}. Find the ID with `winget search <name>`");
+        }
+        check(&format!("winget install {id}"), code)
+    }
+
+    fn update(&self, id: &str) -> Result<bool> {
+        let code = run(Command::new("winget")
+            .args([
+                "upgrade",
+                "--id",
+                id,
+                "--exact",
+                "--silent",
+                "--accept-package-agreements",
+            ])
+            .args(NON_INTERACTIVE))?;
+        if code == UPDATE_NOT_APPLICABLE {
+            return Ok(false);
+        }
+        check(&format!("winget upgrade {id}"), code)?;
+        Ok(true)
+    }
+
+    fn remove(&self, id: &str) -> Result<()> {
+        let code = run(Command::new("winget")
+            .args(["uninstall", "--id", id, "--exact", "--silent"])
+            .args(NON_INTERACTIVE))?;
+        check(&format!("winget uninstall {id}"), code)
+    }
+}
+
+fn run(command: &mut Command) -> Result<u32> {
+    let status = command
+        .status()
+        .context("cannot run winget. Is it installed?")?;
+    Ok(status
+        .code()
+        .context("winget stopped without an exit code")? as u32)
+}
+
+fn check(what: &str, code: u32) -> Result<()> {
+    if code != 0 {
+        bail!("{what} failed with exit code 0x{code:08X}");
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Export {
+    #[serde(default)]
+    sources: Vec<Source>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Source {
+    #[serde(default)]
+    packages: Vec<Package>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Package {
+    package_identifier: String,
+}
+
+fn parse_export(text: &str) -> Result<HashSet<String>> {
+    let export: Export = serde_json::from_str(text).context("invalid winget export JSON")?;
+    Ok(export
+        .sources
+        .into_iter()
+        .flat_map(|source| source.packages)
+        .map(|package| package.package_identifier)
+        .collect())
+}
