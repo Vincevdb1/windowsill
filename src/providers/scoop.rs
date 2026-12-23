@@ -147,8 +147,12 @@ fn app(id: &str) -> &str {
 }
 
 /// scoop is a `.cmd` shim, and `Command` finds only `.exe` files without an extension.
+/// `NO_COLOR` stops PowerShell 7 from coloring the labels of `scoop info`.
+/// cmd.exe cannot start in a UNC folder, such as a WSL path.
 fn scoop() -> Command {
-    Command::new("scoop.cmd")
+    let mut command = Command::new("scoop.cmd");
+    command.env("NO_COLOR", "1").current_dir(std::env::temp_dir());
+    command
 }
 
 fn export() -> Result<Export> {
