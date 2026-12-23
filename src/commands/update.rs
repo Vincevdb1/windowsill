@@ -1,9 +1,7 @@
-use std::collections::BTreeSet;
-
 use anyhow::{Result, bail};
 use clap::Args;
 
-use super::{ConfigArg, confirm, save_state};
+use super::{ConfigArg, confirm};
 use crate::providers::Provider;
 use crate::providers::winget::Winget;
 use crate::{config, state};
@@ -31,7 +29,7 @@ pub fn run(args: UpdateArgs) -> Result<()> {
         let Some(now) = installed.get(id) else {
             continue;
         };
-        if package.version.is_some() || !state.winget.contains_key(id) {
+        if package.version.is_some() || !state.winget.contains(id) {
             continue;
         }
         match provider.latest(id) {
@@ -64,8 +62,6 @@ pub fn run(args: UpdateArgs) -> Result<()> {
                 failed.push(id);
             }
         }
-        let managed: BTreeSet<String> = state.winget.into_keys().collect();
-        save_state(&state_path, &managed, &provider)?;
     }
 
     let updated = to_update.iter().filter(|id| !failed.contains(id)).count();

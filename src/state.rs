@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
@@ -12,12 +12,12 @@ const VERSION: u32 = 1;
 pub struct State {
     pub version: u32,
     #[serde(default)]
-    /// Package ID to installed version.
-    pub winget: BTreeMap<String, String>,
+    /// The package IDs that sill installed or adopted, and so can remove.
+    pub winget: BTreeSet<String>,
 }
 
 impl State {
-    pub fn new(winget: BTreeMap<String, String>) -> Self {
+    pub fn new(winget: BTreeSet<String>) -> Self {
         Self {
             version: VERSION,
             winget,
@@ -48,7 +48,7 @@ pub fn load(path: &Path) -> Result<State> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(error) if error.kind() == ErrorKind::NotFound => {
-            return Ok(State::new(BTreeMap::new()));
+            return Ok(State::new(BTreeSet::new()));
         }
         Err(error) => {
             return Err(error)

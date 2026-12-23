@@ -16,7 +16,7 @@ pub fn run(config: ConfigArg) -> Result<()> {
 
 pub fn make_plan(config: &Path, state: &Path, provider: &dyn Provider) -> Result<Vec<Action>> {
     let config = config::load(config)?;
-    let managed = state::load(state)?.winget.into_keys().collect();
+    let managed = state::load(state)?.winget;
     let installed = provider.installed()?;
     Ok(check::compute(&config.winget, &installed, &managed))
 }

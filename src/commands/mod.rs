@@ -12,7 +12,6 @@ use anyhow::{Context, Result};
 use clap::Args;
 
 use crate::config;
-use crate::providers::Provider;
 use crate::state::State;
 
 #[derive(Args)]
@@ -39,13 +38,8 @@ impl ConfigArg {
     }
 }
 
-pub fn save_state(path: &Path, managed: &BTreeSet<String>, provider: &dyn Provider) -> Result<()> {
-    let installed = provider.installed()?;
-    let winget = managed
-        .iter()
-        .map(|id| (id.clone(), installed.get(id).cloned().unwrap_or_default()))
-        .collect();
-    State::new(winget).save(path)
+pub fn save_state(path: &Path, managed: BTreeSet<String>) -> Result<()> {
+    State::new(managed).save(path)
 }
 
 pub fn confirm(question: &str) -> Result<bool> {

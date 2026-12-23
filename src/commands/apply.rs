@@ -29,11 +29,7 @@ pub fn run(args: ApplyArgs) -> Result<()> {
         .filter(|action| !matches!(action, Action::Unchanged(_)))
         .collect();
     if work.is_empty() {
-        save_state(
-            &state_path,
-            &check::managed_after(&actions, &HashSet::new()),
-            &provider,
-        )?;
+        save_state(&state_path, check::managed_after(&actions, &HashSet::new()))?;
         println!("Nothing to do.");
         return Ok(());
     }
@@ -64,11 +60,7 @@ pub fn run(args: ApplyArgs) -> Result<()> {
             failed.insert(action.id());
         }
     }
-    save_state(
-        &state_path,
-        &check::managed_after(&actions, &failed),
-        &provider,
-    )?;
+    save_state(&state_path, check::managed_after(&actions, &failed))?;
 
     println!(
         "\n{} done, {} failed.",
