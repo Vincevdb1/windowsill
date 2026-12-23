@@ -26,6 +26,5 @@ pub trait Provider {
     #[allow(dead_code, reason = "apply does not update packages yet")]
     fn update(&self, id: &str) -> Result<bool>;
 
-    #[allow(dead_code, reason = "apply does not remove packages yet")]
     fn remove(&self, id: &str) -> Result<()>;
 }

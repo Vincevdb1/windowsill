@@ -7,6 +7,7 @@ mod check;
 mod commands;
 mod config;
 mod providers;
+mod state;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
@@ -26,7 +27,7 @@ struct Cli {
 enum Command {
     /// Show what `apply` would do. Changes nothing.
     Check(ConfigArg),
-    /// Install the packages that are missing.
+    /// Install the missing packages, and remove the managed packages that left the config.
     Apply(ApplyArgs),
     /// Manage the package tools that sill uses.
     Provider {
