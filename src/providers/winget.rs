@@ -14,9 +14,11 @@ const STORE_URL: &str = "https://apps.microsoft.com/detail/9NBLGGH4NNS1";
 
 const BOOTSTRAP: &str = r#"
 $ErrorActionPreference = 'Stop'
-$ProgressPreference = 'SilentlyContinue'
+Write-Host '[1/3] Installing the NuGet package provider...'
 Install-PackageProvider -Name NuGet -Force -Scope CurrentUser | Out-Null
+Write-Host '[2/3] Installing the Microsoft.WinGet.Client module...'
 Install-Module -Name Microsoft.WinGet.Client -Repository PSGallery -Force -Scope CurrentUser
+Write-Host '[3/3] Installing winget...'
 Repair-WinGetPackageManager -Latest -Force
 "#;
 
