@@ -4,7 +4,7 @@ use clap::Args;
 use owo_colors::{AnsiColors, OwoColorize};
 
 use super::{ConfigArg, confirm};
-use crate::providers::ProviderName;
+use crate::providers::Provider;
 use crate::{config, state, ui};
 
 #[derive(Args)]
@@ -17,42 +17,53 @@ pub struct UpdateArgs {
 }
 
 pub fn run(args: UpdateArgs) -> Result<()> {
-    let provider = ProviderName::Winget.create()?;
     let config = config::load(&args.config.path()?)?;
-    let state_path = state::path()?;
-    let state = state::load(&state_path)?;
-    let installed = provider.installed()?;
+    let state = state::load(&state::path()?)?;
 
     let width = config
-        .winget
-        .iter()
+        .packages
+        .values()
+        .flatten()
         .map(|package| package.id.len())
         .max()
         .unwrap_or(0);
     let mut failed: Vec<&str> = Vec::new();
-    let mut to_update: Vec<&str> = Vec::new();
-    for package in &config.winget {
-        let id = package.id.as_str();
-        let Some(now) = installed.get(id) else {
+    let mut to_update: Vec<(&dyn Provider, &str)> = Vec::new();
+    let mut providers = Vec::new();
+    for (name, packages) in &config.packages {
+        let Some(managed) = state.managed.get(name) else {
             continue;
         };
-        if package.version.is_some() || !state.winget.contains(id) {
-            continue;
+        let packages: Vec<&str> = packages
+            .iter()
+            .filter(|package| package.version.is_none() && managed.contains(&package.id))
+            .map(|package| package.id.as_str())
+            .collect();
+        if !packages.is_empty() {
+            providers.push((name.create()?, packages));
         }
-        match provider.latest(id) {
-            Ok(latest) if latest != *now => {
-                println!(
-                    "  {} {id:<width$}  {} → {}",
-                    "↑".cyan().bold(),
-                    now.dimmed(),
-                    latest.green()
-                );
-                to_update.push(id);
-            }
-            Ok(_) => {}
-            Err(error) => {
-                ui::error(&error);
-                failed.push(id);
+    }
+    for (provider, packages) in &providers {
+        let installed = provider.installed()?;
+        for &id in packages {
+            let Some(now) = installed.get(id) else {
+                continue;
+            };
+            match provider.latest(id) {
+                Ok(latest) if latest != *now => {
+                    println!(
+                        "  {} {id:<width$}  {} → {}",
+                        "↑".cyan().bold(),
+                        now.dimmed(),
+                        latest.green()
+                    );
+                    to_update.push((provider.as_ref(), id));
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    ui::error(&error);
+                    failed.push(id);
+                }
             }
         }
     }
@@ -67,7 +78,7 @@ pub fn run(args: UpdateArgs) -> Result<()> {
             ui::warn("Stopped. Nothing changed.");
             return Ok(());
         }
-        for id in &to_update {
+        for &(provider, id) in &to_update {
             ui::step("Updating", id);
             match provider.update(id) {
                 Ok(_) => ui::success("Done."),
@@ -79,7 +90,10 @@ pub fn run(args: UpdateArgs) -> Result<()> {
         }
     }
 
-    let updated = to_update.iter().filter(|id| !failed.contains(id)).count();
+    let updated = to_update
+        .iter()
+        .filter(|(_, id)| !failed.contains(id))
+        .count();
     if to_update.is_empty() && failed.is_empty() {
         ui::success("Everything is up to date.");
         return Ok(());

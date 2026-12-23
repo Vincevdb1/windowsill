@@ -24,8 +24,10 @@ pub fn run(args: ImportArgs) -> Result<()> {
     let name = args.provider.name();
 
     let known: HashSet<String> = config
-        .winget
-        .iter()
+        .packages
+        .get(&args.provider)
+        .into_iter()
+        .flatten()
         .map(|package| package.id.to_lowercase())
         .collect();
     let ids: Vec<String> = provider

@@ -1,6 +1,6 @@
 //! Parse and validate `windowsill.toml`. No Windows calls.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
@@ -12,11 +12,10 @@ use crate::providers::ProviderName;
 pub const SUPPORTED_VERSION: u32 = 1;
 
 #[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Config {
     pub version: u32,
-    #[serde(default)]
-    pub winget: Vec<Package>,
+    #[serde(flatten)]
+    pub packages: BTreeMap<ProviderName, Vec<Package>>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -92,28 +91,30 @@ pub fn load(path: &Path) -> Result<Config> {
             config.version
         );
     }
-    let mut seen = HashSet::new();
-    let errors: Vec<String> = config
-        .winget
-        .iter()
-        .filter_map(|package| {
-            let id = &package.id;
-            let reason = if !seen.insert(id.as_str()) {
-                Err("the ID is in the list more than once".into())
-            } else if package.version.as_deref() == Some("") {
-                Err("the version is empty".into())
-            } else {
-                ProviderName::Winget.check_id(id)
-            };
-            reason.err().map(|reason| format!("  {id:?}: {reason}"))
-        })
-        .collect();
-    if !errors.is_empty() {
-        bail!(
-            "{}: invalid winget packages:\n{}",
-            path.display(),
-            errors.join("\n")
-        );
+    for (&name, packages) in &config.packages {
+        let mut seen = HashSet::new();
+        let errors: Vec<String> = packages
+            .iter()
+            .filter_map(|package| {
+                let id = &package.id;
+                let reason = if !seen.insert(id.as_str()) {
+                    Err("the ID is in the list more than once".into())
+                } else if package.version.as_deref() == Some("") {
+                    Err("the version is empty".into())
+                } else {
+                    name.check_id(id)
+                };
+                reason.err().map(|reason| format!("  {id:?}: {reason}"))
+            })
+            .collect();
+        if !errors.is_empty() {
+            bail!(
+                "{}: invalid {} packages:\n{}",
+                path.display(),
+                name.name(),
+                errors.join("\n")
+            );
+        }
     }
     Ok(config)
 }

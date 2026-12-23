@@ -1,26 +1,27 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
+use crate::providers::ProviderName;
+
 const VERSION: u32 = 1;
 
 #[derive(Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct State {
     pub version: u32,
-    #[serde(default)]
     /// The package IDs that sill installed or adopted, and so can remove.
-    pub winget: BTreeSet<String>,
+    #[serde(flatten)]
+    pub managed: BTreeMap<ProviderName, BTreeSet<String>>,
 }
 
 impl State {
-    pub fn new(winget: BTreeSet<String>) -> Self {
+    pub fn new(managed: BTreeMap<ProviderName, BTreeSet<String>>) -> Self {
         Self {
             version: VERSION,
-            winget,
+            managed,
         }
     }
 
@@ -48,7 +49,7 @@ pub fn load(path: &Path) -> Result<State> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(error) if error.kind() == ErrorKind::NotFound => {
-            return Ok(State::new(BTreeSet::new()));
+            return Ok(State::new(BTreeMap::new()));
         }
         Err(error) => {
             return Err(error)

@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use anyhow::{Result, bail};
 use clap::Args;
@@ -7,8 +7,7 @@ use owo_colors::AnsiColors;
 use super::check::{make_plan, print_plan};
 use super::{ConfigArg, confirm, save_state};
 use crate::check::{self, Action};
-use crate::providers::ProviderName;
-use crate::{state, ui};
+use crate::{config, state, ui};
 
 #[derive(Args)]
 pub struct ApplyArgs {
@@ -20,59 +19,64 @@ pub struct ApplyArgs {
 }
 
 pub fn run(args: ApplyArgs) -> Result<()> {
-    let provider = ProviderName::Winget.create()?;
+    let config = config::load(&args.config.path()?)?;
     let state_path = state::path()?;
-    let actions = make_plan(&args.config.path()?, &state_path, &*provider)?;
-    print_plan(&actions);
-    let work: Vec<&Action> = actions
+    let plans = make_plan(&config, &state::load(&state_path)?)?;
+    print_plan(&plans);
+    let work = plans
         .iter()
+        .flat_map(|plan| &plan.actions)
         .filter(|action| !matches!(action, Action::Unchanged(_)))
-        .collect();
-    if work.is_empty() {
-        save_state(&state_path, check::managed_after(&actions, &HashSet::new()))?;
-        ui::success("Nothing to do.");
-        return Ok(());
-    }
-    if !args.yes && !confirm(&format!("Change {} packages?", work.len()))? {
+        .count();
+    if work > 0 && !args.yes && !confirm(&format!("Change {work} packages?"))? {
         ui::warn("Stopped. Nothing changed.");
         return Ok(());
     }
 
-    let mut failed = HashSet::new();
-    for action in &work {
-        let result = match action {
-            Action::Install { id, version } => {
-                ui::step("Installing", id);
-                provider.install(id, version.as_deref())
-            }
-            Action::Change { id, to, .. } => {
-                ui::step("Changing", &format!("{id} → {to}"));
-                provider.install(id, Some(to))
-            }
-            Action::Remove(id) => {
-                ui::step("Removing", id);
-                provider.remove(id)
-            }
-            Action::Unchanged(_) => Ok(()),
-        };
-        match result {
-            Ok(()) => ui::success("Done."),
-            Err(error) => {
-                ui::error(&error);
-                failed.insert(action.id());
+    let mut managed = BTreeMap::new();
+    let mut all_failed = Vec::new();
+    for plan in &plans {
+        let mut failed = HashSet::new();
+        for action in &plan.actions {
+            let result = match action {
+                Action::Install { id, version } => {
+                    ui::step("Installing", id);
+                    plan.provider.install(id, version.as_deref())
+                }
+                Action::Change { id, to, .. } => {
+                    ui::step("Changing", &format!("{id} → {to}"));
+                    plan.provider.install(id, Some(to))
+                }
+                Action::Remove(id) => {
+                    ui::step("Removing", id);
+                    plan.provider.remove(id)
+                }
+                Action::Unchanged(_) => continue,
+            };
+            match result {
+                Ok(()) => ui::success("Done."),
+                Err(error) => {
+                    ui::error(&error);
+                    failed.insert(action.id());
+                }
             }
         }
+        managed.insert(plan.name, check::managed_after(&plan.actions, &failed));
+        all_failed.extend(failed);
     }
-    save_state(&state_path, check::managed_after(&actions, &failed))?;
+    save_state(&state_path, managed)?;
 
+    if work == 0 {
+        ui::success("Nothing to do.");
+        return Ok(());
+    }
     ui::summary(&[
-        (work.len() - failed.len(), "done", AnsiColors::Green),
-        (failed.len(), "failed", AnsiColors::Red),
+        (work - all_failed.len(), "done", AnsiColors::Green),
+        (all_failed.len(), "failed", AnsiColors::Red),
     ]);
-    if !failed.is_empty() {
-        let mut failed: Vec<&str> = failed.into_iter().collect();
-        failed.sort_unstable();
-        bail!("failed: {}", failed.join(", "));
+    if !all_failed.is_empty() {
+        all_failed.sort_unstable();
+        bail!("failed: {}", all_failed.join(", "));
     }
     Ok(())
 }

@@ -4,7 +4,7 @@ pub mod import;
 pub mod provider;
 pub mod update;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
@@ -12,6 +12,8 @@ use anyhow::{Context, Result};
 use clap::Args;
 use owo_colors::OwoColorize;
 
+use crate::config::Config;
+use crate::providers::ProviderName;
 use crate::state::State;
 use crate::{config, ui};
 
@@ -42,8 +44,19 @@ impl ConfigArg {
     }
 }
 
-pub fn save_state(path: &Path, managed: BTreeSet<String>) -> Result<()> {
+pub fn save_state(path: &Path, managed: BTreeMap<ProviderName, BTreeSet<String>>) -> Result<()> {
     State::new(managed).save(path)
+}
+
+/// The providers in the config, plus those with packages in the state that sill may remove.
+pub fn providers(config: &Config, state: &State) -> BTreeSet<ProviderName> {
+    let managed = state.managed.iter().filter(|(_, ids)| !ids.is_empty());
+    config
+        .packages
+        .keys()
+        .chain(managed.map(|(name, _)| name))
+        .copied()
+        .collect()
 }
 
 pub fn confirm(question: &str) -> Result<bool> {

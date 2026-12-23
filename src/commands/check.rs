@@ -1,66 +1,85 @@
-use std::path::Path;
-
 use anstream::println;
 use anyhow::Result;
 use owo_colors::{AnsiColors, OwoColorize};
 
-use super::ConfigArg;
+use super::{ConfigArg, providers};
 use crate::check::{self, Action};
+use crate::config::Config;
 use crate::providers::{Provider, ProviderName};
+use crate::state::State;
 use crate::{config, state, ui};
 
+pub struct Plan {
+    pub name: ProviderName,
+    pub provider: Box<dyn Provider>,
+    pub actions: Vec<Action>,
+}
+
 pub fn run(config: ConfigArg) -> Result<()> {
-    let actions = make_plan(
-        &config.path()?,
-        &state::path()?,
-        &*ProviderName::Winget.create()?,
-    )?;
-    print_plan(&actions);
+    let config = config::load(&config.path()?)?;
+    let state = state::load(&state::path()?)?;
+    print_plan(&make_plan(&config, &state)?);
     Ok(())
 }
 
-pub fn make_plan(config: &Path, state: &Path, provider: &dyn Provider) -> Result<Vec<Action>> {
-    let config = config::load(config)?;
-    let managed = state::load(state)?.winget;
-    let installed = provider.installed()?;
-    Ok(check::compute(&config.winget, &installed, &managed))
+pub fn make_plan(config: &Config, state: &State) -> Result<Vec<Plan>> {
+    providers(config, state)
+        .into_iter()
+        .map(|name| {
+            let provider = name.create()?;
+            let installed = provider.installed()?;
+            let desired = config.packages.get(&name).map_or(&[][..], Vec::as_slice);
+            let managed = state.managed.get(&name).cloned().unwrap_or_default();
+            Ok(Plan {
+                name,
+                actions: check::compute(desired, &installed, &managed),
+                provider,
+            })
+        })
+        .collect()
 }
 
-pub fn print_plan(actions: &[Action]) {
-    let width = actions
+pub fn print_plan(plans: &[Plan]) {
+    let width = plans
         .iter()
+        .flat_map(|plan| &plan.actions)
         .map(|action| action.id().len())
         .max()
         .unwrap_or(0);
-    let (mut install, mut change, mut remove) = (0, 0, 0);
-    for action in actions {
-        match action {
-            Action::Install { id, version } => {
-                install += 1;
-                let version = version.as_deref().unwrap_or_default();
-                println!(
-                    "  {} {id:<width$}  {}",
-                    "+".green().bold(),
-                    version.dimmed()
-                );
+    let (mut install, mut change, mut remove, mut unchanged) = (0, 0, 0, 0);
+    for plan in plans {
+        println!("{}", plan.name.name().bold());
+        for action in &plan.actions {
+            match action {
+                Action::Install { id, version } => {
+                    install += 1;
+                    let version = version.as_deref().unwrap_or_default();
+                    println!(
+                        "  {} {id:<width$}  {}",
+                        "+".green().bold(),
+                        version.dimmed()
+                    );
+                }
+                Action::Change { id, from, to } => {
+                    change += 1;
+                    println!(
+                        "  {} {id:<width$}  {} → {}",
+                        "~".yellow().bold(),
+                        from.dimmed(),
+                        to.yellow()
+                    );
+                }
+                Action::Remove(id) => {
+                    remove += 1;
+                    println!("  {} {}", "-".red().bold(), id.red());
+                }
+                Action::Unchanged(id) => {
+                    unchanged += 1;
+                    println!("  {}", format!("= {id}").dimmed());
+                }
             }
-            Action::Change { id, from, to } => {
-                change += 1;
-                println!(
-                    "  {} {id:<width$}  {} → {}",
-                    "~".yellow().bold(),
-                    from.dimmed(),
-                    to.yellow()
-                );
-            }
-            Action::Remove(id) => {
-                remove += 1;
-                println!("  {} {}", "-".red().bold(), id.red());
-            }
-            Action::Unchanged(id) => println!("  {}", format!("= {id}").dimmed()),
         }
     }
-    let unchanged = actions.len() - install - change - remove;
     ui::summary(&[
         (install, "to install", AnsiColors::Green),
         (change, "to change", AnsiColors::Yellow),
