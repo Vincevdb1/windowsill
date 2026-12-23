@@ -19,6 +19,9 @@ pub trait Provider {
 
     fn installed(&self) -> Result<Installed>;
 
+    /// Installed package IDs that the config can use, with their original case.
+    fn import(&self) -> Result<Vec<String>>;
+
     /// Install one package by its ID.
     fn install(&self, id: &str, version: Option<&str>) -> Result<()>;
 

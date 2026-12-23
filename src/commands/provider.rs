@@ -18,7 +18,7 @@ pub enum ProviderName {
 }
 
 impl ProviderName {
-    fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::Winget => "winget",
         }

@@ -14,6 +14,7 @@ use clap::{Parser, Subcommand};
 
 use commands::ConfigArg;
 use commands::apply::ApplyArgs;
+use commands::import::ImportArgs;
 use commands::provider::ProviderCommand;
 use commands::update::UpdateArgs;
 
@@ -32,6 +33,8 @@ enum Command {
     Apply(ApplyArgs),
     /// Update the packages in the config that have no pinned version.
     Update(UpdateArgs),
+    /// Pick installed packages and add them to the config.
+    Import(ImportArgs),
     /// Manage the package tools that sill uses.
     Provider {
         #[command(subcommand)]
@@ -44,6 +47,7 @@ fn main() -> Result<()> {
         Command::Check(config) => commands::check::run(config),
         Command::Apply(args) => commands::apply::run(args),
         Command::Update(args) => commands::update::run(args),
+        Command::Import(args) => commands::import::run(args),
         Command::Provider { command } => commands::provider::run(command),
     }
 }

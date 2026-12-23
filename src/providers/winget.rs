@@ -69,22 +69,26 @@ impl Provider for Winget {
         Ok(())
     }
 
-    /// Run `winget export -o <tmp>.json` and read the package IDs from the JSON.
-    /// Never parse the `winget list` table: it truncates names and columns.
     fn installed(&self) -> Result<Installed> {
-        let path = std::env::temp_dir().join(format!("sill-winget-{}.json", std::process::id()));
-        let result = run(Command::new("winget")
-            .arg("export")
-            .arg("-o")
-            .arg(&path)
-            .arg("--include-versions")
-            .args(NON_INTERACTIVE)
-            .stdout(Stdio::null()));
-        let text = std::fs::read_to_string(&path);
-        let _ = std::fs::remove_file(&path);
-        check("winget export", result?)?;
-        let text = text.with_context(|| format!("cannot read {}", path.display()))?;
-        parse_export(&text)
+        Ok(Installed::new(
+            export()?
+                .sources
+                .into_iter()
+                .flat_map(|source| source.packages)
+                .map(|package| (package.package_identifier, package.version)),
+        ))
+    }
+
+    fn import(&self) -> Result<Vec<String>> {
+        let mut ids: Vec<String> = export()?
+            .sources
+            .into_iter()
+            .filter(|source| source.source_details.name == "winget")
+            .flat_map(|source| source.packages)
+            .map(|package| package.package_identifier)
+            .collect();
+        ids.sort_unstable_by_key(|id| id.to_lowercase());
+        Ok(ids)
     }
 
     fn install(&self, id: &str, version: Option<&str>) -> Result<()> {
@@ -165,6 +169,24 @@ impl Provider for Winget {
     }
 }
 
+/// Run `winget export -o <tmp>.json` and read the JSON.
+/// Never parse the `winget list` table: it truncates names and columns.
+fn export() -> Result<Export> {
+    let path = std::env::temp_dir().join(format!("sill-winget-{}.json", std::process::id()));
+    let result = run(Command::new("winget")
+        .arg("export")
+        .arg("-o")
+        .arg(&path)
+        .arg("--include-versions")
+        .args(NON_INTERACTIVE)
+        .stdout(Stdio::null()));
+    let text = std::fs::read_to_string(&path);
+    let _ = std::fs::remove_file(&path);
+    check("winget export", result?)?;
+    let text = text.with_context(|| format!("cannot read {}", path.display()))?;
+    serde_json::from_str(&text).context("invalid winget export JSON")
+}
+
 fn run(command: &mut Command) -> Result<u32> {
     let status = command
         .status()
@@ -193,6 +215,13 @@ struct Export {
 struct Source {
     #[serde(default)]
     packages: Vec<Package>,
+    source_details: SourceDetails,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct SourceDetails {
+    name: String,
 }
 
 #[derive(Deserialize)]
@@ -201,15 +230,4 @@ struct Package {
     package_identifier: String,
     #[serde(default)]
     version: String,
-}
-
-fn parse_export(text: &str) -> Result<Installed> {
-    let export: Export = serde_json::from_str(text).context("invalid winget export JSON")?;
-    Ok(Installed::new(
-        export
-            .sources
-            .into_iter()
-            .flat_map(|source| source.packages)
-            .map(|package| (package.package_identifier, package.version)),
-    ))
 }
