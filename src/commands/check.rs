@@ -1,12 +1,14 @@
 use std::path::Path;
 
+use anstream::println;
 use anyhow::Result;
+use owo_colors::{AnsiColors, OwoColorize};
 
 use super::ConfigArg;
 use crate::check::{self, Action};
 use crate::providers::Provider;
 use crate::providers::winget::Winget;
-use crate::{config, state};
+use crate::{config, state, ui};
 
 pub fn run(config: ConfigArg) -> Result<()> {
     let actions = make_plan(&config.path()?, &state::path()?, &Winget::new()?)?;
@@ -22,29 +24,44 @@ pub fn make_plan(config: &Path, state: &Path, provider: &dyn Provider) -> Result
 }
 
 pub fn print_plan(actions: &[Action]) {
+    let width = actions
+        .iter()
+        .map(|action| action.id().len())
+        .max()
+        .unwrap_or(0);
     let (mut install, mut change, mut remove) = (0, 0, 0);
     for action in actions {
         match action {
             Action::Install { id, version } => {
                 install += 1;
-                match version {
-                    Some(version) => println!("+ {id}@{version}"),
-                    None => println!("+ {id}"),
-                }
+                let version = version.as_deref().unwrap_or_default();
+                println!(
+                    "  {} {id:<width$}  {}",
+                    "+".green().bold(),
+                    version.dimmed()
+                );
             }
             Action::Change { id, from, to } => {
                 change += 1;
-                println!("~ {id} {from} → {to}");
+                println!(
+                    "  {} {id:<width$}  {} → {}",
+                    "~".yellow().bold(),
+                    from.dimmed(),
+                    to.yellow()
+                );
             }
             Action::Remove(id) => {
                 remove += 1;
-                println!("- {id}");
+                println!("  {} {}", "-".red().bold(), id.red());
             }
-            Action::Unchanged(id) => println!("= {id}"),
+            Action::Unchanged(id) => println!("  {}", format!("= {id}").dimmed()),
         }
     }
     let unchanged = actions.len() - install - change - remove;
-    println!(
-        "\n{install} to install, {change} to change, {remove} to remove, {unchanged} unchanged."
-    );
+    ui::summary(&[
+        (install, "to install", AnsiColors::Green),
+        (change, "to change", AnsiColors::Yellow),
+        (remove, "to remove", AnsiColors::Red),
+        (unchanged, "unchanged", AnsiColors::Default),
+    ]);
 }

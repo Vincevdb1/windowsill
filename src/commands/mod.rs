@@ -10,9 +10,10 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use clap::Args;
+use owo_colors::OwoColorize;
 
-use crate::config;
 use crate::state::State;
+use crate::{config, ui};
 
 #[derive(Args)]
 pub struct ConfigArg {
@@ -32,7 +33,10 @@ impl ConfigArg {
         let dir = dirs::data_local_dir().context("cannot find the %LOCALAPPDATA% folder")?;
         let path = dir.join("windowsill").join("windowsill.toml");
         if config::create_if_missing(&path)? {
-            eprintln!("Created a new config file: {}", path.display());
+            ui::info(format!(
+                "Created a new config file: {}",
+                path.display().underline()
+            ));
         }
         Ok(path)
     }
@@ -43,8 +47,13 @@ pub fn save_state(path: &Path, managed: BTreeSet<String>) -> Result<()> {
 }
 
 pub fn confirm(question: &str) -> Result<bool> {
-    print!("{question} [y/N] ");
-    io::stdout().flush()?;
+    anstream::print!(
+        "\n{} {} {} ",
+        "?".cyan().bold(),
+        question.bold(),
+        "[y/N]".dimmed()
+    );
+    anstream::stdout().flush()?;
     let mut answer = String::new();
     io::stdin().read_line(&mut answer)?;
     Ok(matches!(

@@ -8,6 +8,7 @@ mod commands;
 mod config;
 mod providers;
 mod state;
+mod ui;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
@@ -42,8 +43,15 @@ enum Command {
     },
 }
 
-fn main() -> Result<()> {
-    match Cli::parse().command {
+fn main() {
+    if let Err(error) = run(Cli::parse().command) {
+        ui::error(&error);
+        std::process::exit(1);
+    }
+}
+
+fn run(command: Command) -> Result<()> {
+    match command {
         Command::Check(config) => commands::check::run(config),
         Command::Apply(args) => commands::apply::run(args),
         Command::Update(args) => commands::update::run(args),

@@ -3,13 +3,14 @@ use std::collections::HashSet;
 use anyhow::{Context, Result};
 use clap::Args;
 use inquire::MultiSelect;
+use owo_colors::OwoColorize;
 use toml_edit::{Array, DocumentMut};
 
 use super::ConfigArg;
 use super::provider::ProviderName;
-use crate::config;
 use crate::providers::Provider;
 use crate::providers::winget::Winget;
+use crate::{config, ui};
 
 #[derive(Args)]
 pub struct ImportArgs {
@@ -37,7 +38,9 @@ pub fn run(args: ImportArgs) -> Result<()> {
         .filter(|id| !known.contains(&id.to_lowercase()))
         .collect();
     if ids.is_empty() {
-        println!("All installed {name} packages are already in the config.");
+        ui::success(format!(
+            "All installed {name} packages are already in the config."
+        ));
         return Ok(());
     }
 
@@ -46,7 +49,7 @@ pub fn run(args: ImportArgs) -> Result<()> {
         .prompt_skippable()?
         .unwrap_or_default();
     if selected.is_empty() {
-        println!("Nothing added.");
+        ui::info("Nothing added.");
         return Ok(());
     }
 
@@ -66,10 +69,14 @@ pub fn run(args: ImportArgs) -> Result<()> {
     std::fs::write(&path, document.to_string())
         .with_context(|| format!("cannot write config file {}", path.display()))?;
 
-    println!(
-        "Added {} packages to {}. Run `sill apply` to start managing them.",
-        selected.len(),
-        path.display()
-    );
+    ui::success(format!(
+        "Added {} packages to {}",
+        selected.len().bold(),
+        path.display().underline()
+    ));
+    ui::info(format!(
+        "Run {} to start managing them.",
+        "sill apply".cyan()
+    ));
     Ok(())
 }
