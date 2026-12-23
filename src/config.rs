@@ -66,6 +66,10 @@ winget = []
 # scoop apps to install, as "app" or "bucket/app". Find one with `scoop search <name>`.
 # Example: scoop = ["git", "extras/vlc"]
 # scoop = []
+
+# Crates to install from crates.io. Find one with `cargo search <name>`.
+# Example: cargo = ["ripgrep", "cargo-nextest"]
+# cargo = []
 "#
 .trim_ascii_start();
 

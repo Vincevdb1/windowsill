@@ -1,3 +1,4 @@
+pub mod cargo;
 pub mod scoop;
 pub mod winget;
 
@@ -7,6 +8,7 @@ use anyhow::Result;
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
+use cargo::Cargo;
 use scoop::Scoop;
 use winget::Winget;
 
@@ -15,6 +17,7 @@ use winget::Winget;
 pub enum ProviderName {
     Winget,
     Scoop,
+    Cargo,
 }
 
 impl ProviderName {
@@ -22,6 +25,7 @@ impl ProviderName {
         match self {
             Self::Winget => "winget",
             Self::Scoop => "scoop",
+            Self::Cargo => "cargo",
         }
     }
 
@@ -29,6 +33,7 @@ impl ProviderName {
         match self {
             Self::Winget => Winget::is_available(),
             Self::Scoop => Scoop::is_available(),
+            Self::Cargo => Cargo::is_available(),
         }
     }
 
@@ -36,6 +41,7 @@ impl ProviderName {
         match self {
             Self::Winget => Winget::install_tool(),
             Self::Scoop => Scoop::install_tool(),
+            Self::Cargo => Cargo::install_tool(),
         }
     }
 
@@ -43,6 +49,7 @@ impl ProviderName {
         Ok(match self {
             Self::Winget => Box::new(Winget::new()?),
             Self::Scoop => Box::new(Scoop::new()?),
+            Self::Cargo => Box::new(Cargo::new()?),
         })
     }
 
@@ -50,6 +57,7 @@ impl ProviderName {
         match self {
             Self::Winget => winget::check_id(id),
             Self::Scoop => scoop::check_id(id),
+            Self::Cargo => cargo::check_id(id),
         }
     }
 }
