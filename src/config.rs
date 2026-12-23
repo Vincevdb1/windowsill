@@ -62,6 +62,10 @@ version = 1
 # Example: winget = ["Git.Git", "Microsoft.PowerToys"]
 # Pin a version: { id = "Git.Git", version = "2.47.1" }
 winget = []
+
+# scoop apps to install, as "app" or "bucket/app". Find one with `scoop search <name>`.
+# Example: scoop = ["git", "extras/vlc"]
+# scoop = []
 "#
 .trim_ascii_start();
 

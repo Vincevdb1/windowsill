@@ -1,3 +1,4 @@
+pub mod scoop;
 pub mod winget;
 
 use std::collections::HashMap;
@@ -6,42 +7,49 @@ use anyhow::Result;
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
+use scoop::Scoop;
 use winget::Winget;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, ValueEnum, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ProviderName {
     Winget,
+    Scoop,
 }
 
 impl ProviderName {
     pub fn name(self) -> &'static str {
         match self {
             Self::Winget => "winget",
+            Self::Scoop => "scoop",
         }
     }
 
     pub fn is_available(self) -> bool {
         match self {
             Self::Winget => Winget::is_available(),
+            Self::Scoop => Scoop::is_available(),
         }
     }
 
     pub fn install_tool(self) -> Result<()> {
         match self {
             Self::Winget => Winget::install_tool(),
+            Self::Scoop => Scoop::install_tool(),
         }
     }
 
     pub fn create(self) -> Result<Box<dyn Provider>> {
         Ok(match self {
             Self::Winget => Box::new(Winget::new()?),
+            Self::Scoop => Box::new(Scoop::new()?),
         })
     }
 
     pub fn check_id(self, id: &str) -> Result<(), String> {
         match self {
             Self::Winget => winget::check_id(id),
+            Self::Scoop => scoop::check_id(id),
         }
     }
 }
