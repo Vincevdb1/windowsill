@@ -6,7 +6,7 @@ use owo_colors::AnsiColors;
 
 use super::check::{make_plan, print_plan};
 use super::provider::ensure;
-use super::{ConfigArg, confirm, save_state};
+use super::{ConfigArg, save_state};
 use crate::check::{self, Action};
 use crate::providers::Provider;
 use crate::{config, state, ui};
@@ -15,9 +15,6 @@ use crate::{config, state, ui};
 pub struct ApplyArgs {
     #[command(flatten)]
     config: ConfigArg,
-    /// Do not ask for confirmation.
-    #[arg(long)]
-    yes: bool,
 }
 
 pub fn run(args: ApplyArgs) -> Result<()> {
@@ -30,10 +27,6 @@ pub fn run(args: ApplyArgs) -> Result<()> {
         .flat_map(|plan| &plan.actions)
         .filter(|action| !matches!(action, Action::Unchanged(_)))
         .count();
-    if work > 0 && !args.yes && !confirm(&format!("Change {work} packages?"))? {
-        ui::warn("Stopped. Nothing changed.");
-        return Ok(());
-    }
 
     let mut managed = BTreeMap::new();
     let mut all_failed = Vec::new();
@@ -45,7 +38,7 @@ pub fn run(args: ApplyArgs) -> Result<()> {
             .filter(|action| !matches!(action, Action::Unchanged(_)))
             .collect();
         if !work.is_empty() {
-            match ensure(plan.name, args.yes) {
+            match ensure(plan.name, true) {
                 Ok(provider) => {
                     for action in work {
                         if let Err(error) = run_action(provider.as_ref(), action) {
