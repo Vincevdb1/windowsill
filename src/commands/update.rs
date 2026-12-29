@@ -41,11 +41,11 @@ pub fn run(args: UpdateArgs) -> Result<()> {
             .map(|package| package.id.as_str())
             .collect();
         if !packages.is_empty() {
-            providers.push((ensure(*name, args.yes)?, packages));
+            providers.push((*name, ensure(*name, args.yes)?, packages));
         }
     }
-    for (provider, packages) in &providers {
-        provider.refresh()?;
+    for (name, provider, packages) in &providers {
+        let mut note = Some(provider.refresh()?.unwrap_or_default());
         let installed = provider.installed()?;
         for &id in packages {
             let Some(now) = installed.get(id) else {
@@ -53,6 +53,9 @@ pub fn run(args: UpdateArgs) -> Result<()> {
             };
             match provider.latest(id) {
                 Ok(latest) if check::is_newer(&latest, now) => {
+                    if let Some(note) = note.take() {
+                        println!("{}  {}", name.name().bold(), note.green());
+                    }
                     println!(
                         "  {} {id:<width$}  {} → {}",
                         "↑".cyan().bold(),

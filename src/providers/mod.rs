@@ -120,9 +120,9 @@ pub trait Provider {
     /// Install one package by its ID.
     fn install(&self, id: &str, version: Option<&str>) -> Result<()>;
 
-    /// Get the newest package data before `latest`.
-    fn refresh(&self) -> Result<()> {
-        Ok(())
+    /// Get the newest package data before `latest`. Returns a note for the provider title.
+    fn refresh(&self) -> Result<Option<&'static str>> {
+        Ok(None)
     }
 
     fn latest(&self, id: &str) -> Result<String>;

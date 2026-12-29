@@ -1,3 +1,4 @@
+use std::io::Write;
 use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, bail};
@@ -105,8 +106,18 @@ impl Provider for Scoop {
         )
     }
 
-    fn refresh(&self) -> Result<()> {
-        run("update", scoop().arg("update"))
+    fn refresh(&self) -> Result<Option<&'static str>> {
+        // `scoop update` writes a line for each bucket, so show its output only on failure.
+        let output = scoop()
+            .arg("update")
+            .output()
+            .context("cannot run scoop. Is it installed?")?;
+        if !output.status.success() {
+            std::io::stderr().write_all(&output.stdout)?;
+            std::io::stderr().write_all(&output.stderr)?;
+            bail!("scoop update failed with {}", output.status);
+        }
+        Ok(Some("Scoop was updated successfully!"))
     }
 
     fn latest(&self, id: &str) -> Result<String> {
